@@ -1,4 +1,4 @@
-//====== Copyright © 1996-2006, Valve Corporation, All rights reserved. =======//
+//====== Copyright Â© 1996-2006, Valve Corporation, All rights reserved. =======//
 //
 // Purpose: D3DX command implementation.
 //
@@ -14,16 +14,14 @@
 #define NOMINMAX
 
 #include "d3dxfxc.h"
+#include "d3dcompiler.h"
 
 #include "basetypes.h"
 #include "cfgprocessor.h"
 #include "cmdsink.h"
-#include "d3dcompiler.h"
 #include "gsl/narrow"
 #include <malloc.h>
 #include <vector>
-
-#pragma comment( lib, "D3DCompiler" )
 
 CSharedFile::CSharedFile( std::vector<char>&& data ) noexcept : std::vector<char>( std::forward<std::vector<char>>( data ) )
 {
@@ -73,8 +71,6 @@ static struct DxIncludeImpl final : public ID3DInclude
 	{
 		return S_OK;
 	}
-
-	virtual ~DxIncludeImpl() = default;
 } s_incDxImpl;
 
 class CResponse final : public CmdSink::IResponse
@@ -106,7 +102,6 @@ protected:
 	ID3DBlob* m_pListing;
 	HRESULT m_hr;
 };
-
 
 void Compiler::ExecuteCommand( const CfgProcessor::ComboBuildCommand& pCommand, CmdSink::IResponse* &pResponse, unsigned int flags )
 {

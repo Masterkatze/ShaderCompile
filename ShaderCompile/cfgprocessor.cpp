@@ -851,6 +851,15 @@ static std::string_view String( const T& str )
 	return *s_tlPool.emplace( str ).first;
 }
 
+char* strupr(char *str)
+{
+	for(auto s = str; *s; s++)
+	{
+		*s = toupper((unsigned char)*s);
+	}
+	return str;
+}
+
 CfgProcessor::ComboBuildCommand ComboHandleImpl::BuildCommand() const
 {
 	// Get the pointers
@@ -1014,7 +1023,7 @@ static void SetupConfiguration( const std::vector<CfgProcessor::ShaderConfig>& c
 
 		// We also establish mapping by either splitting the
 		// combos into 500 intervals or stepping by every 1000 combos.
-		const uint64_t iPartStep = std::max( 1000ULL, chi.m_numCombos / 500 );
+		const uint64_t iPartStep = std::max( 1000UL, chi.m_numCombos / 500 );
 		for ( uint64_t iRecord = nCurrentCommand + iPartStep; iRecord < nCurrentCommand + chi.m_numCombos; iRecord += iPartStep )
 		{
 			uint64_t iAdvance = iPartStep;

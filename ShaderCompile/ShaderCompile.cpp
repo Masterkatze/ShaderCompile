@@ -1,4 +1,4 @@
-//========= Copyright © 1996-2005, Valve Corporation, All rights reserved. ============//
+//========= Copyright Â© 1996-2005, Valve Corporation, All rights reserved. ============//
 //
 // Purpose:
 //
@@ -8,6 +8,7 @@
 // vmpi_bareshell.cpp : Defines the entry point for the console application.
 //
 
+#include "dxc/WinAdapter.h"
 #define WIN32_LEAN_AND_MEAN
 #define NOWINRES
 #define NOSERVICE
@@ -15,9 +16,14 @@
 #define NOIME
 #define NOMINMAX
 
+#ifdef _WIN32
 #include <windows.h>
+#else
+#include <sys/ioctl.h>
+// #include <stdio.h>
+// #include <unistd.h>
+#endif
 
-#include "DbgHelp.h"
 #include "d3dcompiler.h"
 #include <atomic>
 #include <chrono>
@@ -61,10 +67,12 @@ extern "C" {
 
 #include "LZMA.hpp"
 
+#ifdef _WIN32
 #pragma comment( lib, "DbgHelp" )
 
 // Type conversions should be controlled by programmer explicitly - shadercompile makes use of 64-bit integer arithmetics
 #pragma warning( error : 4244 )
+#endif
 
 namespace clr
 {
@@ -589,7 +597,7 @@ static void WriteShaderFiles( std::string_view pShaderName )
 					pStatic
 				};
 				const uint32_t nHashIdx = hdr.m_nCRC32 % STATIC_COMBO_HASH_SIZE;
-				__assume( 0 <= nHashIdx && nHashIdx < STATIC_COMBO_HASH_SIZE );
+				[[assume( 0 <= nHashIdx && nHashIdx < STATIC_COMBO_HASH_SIZE )]];
 
 				// now, see if we have an identical static combo
 				auto& hash = comboIndicesHashedByCRC32[nHashIdx];
@@ -1268,6 +1276,7 @@ static void CompileShaders( std::unique_ptr<CfgProcessor::CfgEntryInfo[]> arrEnt
 	std::cout << "\r"sv << clr::escaped( lineRewind ) << endLine;
 }
 
+#ifdef _WIN32
 static LONG WINAPI ExceptionFilter( _EXCEPTION_POINTERS* pExceptionInfo )
 {
 	constexpr const auto iType = static_cast<MINIDUMP_TYPE>( MiniDumpNormal | MiniDumpWithDataSegs | MiniDumpWithIndirectlyReferencedMemory | MiniDumpWithThreadInfo );
@@ -1329,6 +1338,7 @@ static LONG WINAPI ExceptionFilter( _EXCEPTION_POINTERS* pExceptionInfo )
 
 	return EXCEPTION_CONTINUE_SEARCH;
 }
+#endif
 
 static void PrintCompileErrors( bool skipWarnings )
 {
@@ -1408,6 +1418,8 @@ static void PrintCompileErrors( bool skipWarnings )
 }
 
 static bool s_write = true;
+
+#ifdef _WIN32
 static BOOL WINAPI CtrlHandler( DWORD signal )
 {
 	if ( signal == CTRL_C_EVENT )
@@ -1421,6 +1433,7 @@ static BOOL WINAPI CtrlHandler( DWORD signal )
 
 	return FALSE;
 }
+#endif
 
 static void WriteStats( bool skipWarnings )
 {
@@ -1445,8 +1458,14 @@ static constexpr const char* const validModels[] =
 	"20b", "30", "40", "41", "50", "51"
 };
 
+static inline int _stricmp(const char* __restrict a, const char* __restrict b)
+{
+	return strcasecmp(a, b);
+}
+
 int main( int argc, const char* argv[] )
 {
+#ifdef _WIN32
 	{
 		const HANDLE console = GetStdHandle( STD_OUTPUT_HANDLE );
 		DWORD mode;
@@ -1457,6 +1476,7 @@ int main( int argc, const char* argv[] )
 			std::cout << clr::nocolorize;
 		SetConsoleCtrlHandler( CtrlHandler, true );
 	}
+#endif
 
 	bool parseLegacy = false;
 	for ( int i = 1; i < argc; i++ )
@@ -1511,10 +1531,18 @@ int main( int argc, const char* argv[] )
 
 	if ( cmdLine.isSet( "-help" ) )
 	{
+		// TODO make sure width is the same on both platforms
+#ifdef _WIN32
 		CONSOLE_SCREEN_BUFFER_INFO csbi;
 		GetConsoleScreenBufferInfo( GetStdHandle( STD_OUTPUT_HANDLE ), &csbi );
+		int width = csbi.srWindow.Right - csbi.srWindow.Left + 1;
+#else
+		winsize w;
+		ioctl(STDOUT_FILENO, TIOCGWINSZ, &w);
+		int width = w.ws_col;
+#endif
 		std::string usage;
-		cmdLine.getUsageDescriptions( usage, csbi.srWindow.Right - csbi.srWindow.Left + 1, ez::ezOptionParser::ALIGN );
+		cmdLine.getUsageDescriptions( usage, width, ez::ezOptionParser::ALIGN );
 		std::cout << cmdLine.overview << "\n\n"
 				  << "Usage: "sv << cmdLine.syntax << "\n\n"sv
 				  << clr::green << clr::bold << "OPTIONS:\n"sv
@@ -1558,6 +1586,8 @@ int main( int argc, const char* argv[] )
 		flags |= D3DCOMPILE_OPTIMIZATION_LEVEL3;
 		break;
 	}
+
+	flags |= D3DCOMPILE_ENABLE_BACKWARDS_COMPATIBILITY;
 
 	if ( std::vector<std::string> badOptions; !cmdLine.gotRequired( badOptions ) || ( !parseLegacy && cmdLine.lastArgs.size() < 1 ) )
 	{
@@ -1603,7 +1633,7 @@ int main( int argc, const char* argv[] )
 
 	std::string path;
 	cmdLine.get( "-shaderpath" )->getString( path );
-	g_pShaderPath = fs::absolute( std::move( path ) );
+	g_pShaderPath = fs::absolute( path );
 
 	if ( parseLegacy )
 	{
@@ -1715,9 +1745,11 @@ int main( int argc, const char* argv[] )
 	g_bVerbose2 = cmdLine.isSet( "-verbose2" );
 	g_bFastFail = cmdLine.isSet( "-fastfail" );
 
+#ifdef _WIN32
 	// Setting up the minidump handlers
 	SetUnhandledExceptionFilter( ExceptionFilter );
 	SetThreadExecutionState( ES_CONTINUOUS | ES_SYSTEM_REQUIRED );
+#endif
 
 	auto entries = Shared_ParseListOfCompileCommands( std::move( files ), cmdLine.isSet( "-force" ), cmdLine.isSet( "-verbose_preprocessor" ), isCSGO );
 
@@ -1745,7 +1777,9 @@ int main( int argc, const char* argv[] )
 		}
 	}
 
+#ifdef _WIN32
 	SetThreadExecutionState( ES_CONTINUOUS );
+#endif
 
 	return gsl::narrow_cast<int>( g_ShaderHadError.size() );
 }
